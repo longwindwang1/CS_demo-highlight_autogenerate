@@ -172,3 +172,7 @@ flowchart LR
 - [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch)：录制系统声音
 
 本项目与 Valve、FACEIT、完美世界、5E 没有关联。Counter-Strike 是 Valve Corporation 的商标。仓库不包含游戏资源文件，雷达图和几何数据都从你本机安装的 CS2 读取。
+
+## 许可证
+
+本项目使用 [MIT 许可证](LICENSE)。

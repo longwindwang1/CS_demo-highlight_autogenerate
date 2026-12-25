@@ -174,3 +174,7 @@ To run the tests, start `DemoWatch.bat` once first, then:
 - [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) for system audio capture
 
 This project is not affiliated with Valve, FACEIT, Perfect World or 5E. Counter-Strike is a trademark of Valve Corporation. The repository contains no game asset files. Radar images and geometry are read from your own CS2 installation.
+
+## License
+
+Released under the [MIT License](LICENSE).
