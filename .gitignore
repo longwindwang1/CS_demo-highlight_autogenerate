@@ -1,0 +1,5 @@
+# 个人数据：demo、缓存、API key、窗口数据
+/data/
+.venv/
+__pycache__/
+*.pyc

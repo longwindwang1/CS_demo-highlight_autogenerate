@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Demo Watch</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="library">
+  <header><h1>Demo Watch</h1><p id="folder"></p><button id="openPwa" hidden>打开完美平台</button><button id="openFaceit">打开 FACEIT</button></header>
+  <div class="columns">
+    <section>
+      <h2>已下载</h2>
+      <div id="demos" class="list"></div>
+    </section>
+    <section>
+      <h2>FACEIT 最近比赛 <button id="reload">刷新</button> <button id="setup">设置</button></h2>
+      <form id="settings" hidden>
+        <p>填一次即可。在 developers.faceit.com 登录，新建 App，再创建一个 Server side API key。key 只保存在本机。</p>
+        <label>FACEIT 昵称 <input id="nickname" autocomplete="off" required></label>
+        <label>API key <input id="key" type="password" autocomplete="off"></label>
+        <button>保存</button>
+      </form>
+      <div id="matches" class="list"></div>
+    </section>
+  </div>
+</main>
+
+<main id="viewer" hidden>
+  <header>
+    <button id="back">← 返回</button>
+    <div id="scoreline"><span id="name0"></span><b id="score0"></b><span id="clock"></span><b id="score1"></b><span id="name1"></span></div>
+    <span id="tick"></span>
+    <button id="cs2" title="启动 CS2 播放，并复制跳到当前位置的命令">在 CS2 里看</button>
+  </header>
+  <aside id="team0"></aside>
+  <div id="stage">
+    <canvas id="scene" hidden></canvas>
+    <canvas id="overlay" hidden></canvas>
+    <canvas id="map"></canvas>
+    <div id="feed"></div>
+    <div id="hint">滚轮缩放 · 拖动平移 · 右键画线 · 点玩家跟随</div>
+    <div id="pov" hidden></div>
+    <div id="banner" hidden></div>
+    <section id="highlights" hidden>
+      <header><b>高光</b><span id="hlOwner"></span><select id="hlPlayer" title="只看某个玩家"></select><button id="hlClose" title="关闭 (H)">✕</button></header>
+      <div id="hlList"></div>
+      <footer>
+        <div><span id="hlTotal"></span><button id="hlAll">全选 / 全不选</button></div>
+        <label><input type="checkbox" id="hlSlow" checked> 最后一杀慢动作</label>
+        <label>导出画面 <select id="hlSource"><option value="cs2">CS2 原版画面（会启动游戏）</option><option value="own">本工具画面（几秒完成）</option></select></label>
+        <div><button id="hlPlay">▶ 连续播放</button><button id="hlExport">导出合集</button><button id="hlFolder" hidden>打开文件夹</button></div>
+      </footer>
+    </section>
+    <div id="board" hidden></div>
+  </div>
+  <aside id="team1"></aside>
+  <footer>
+    <div id="rounds"></div>
+    <canvas id="timeline"></canvas>
+    <div id="controls">
+      <span id="modes" class="group" title="切换视角 (V)"></span>
+      <button id="prevRound" title="上一回合 (Q)">⏮</button>
+      <button id="back5" title="后退 5 秒 (←)">−5s</button>
+      <button id="toggle" title="播放 / 暂停 (空格)">▶</button>
+      <button id="fwd5" title="前进 5 秒 (→)">+5s</button>
+      <button id="nextRound" title="下一回合 (E)">⏭</button>
+      <button id="prevKill" title="上一个击杀 (Z)">‹ 击杀</button>
+      <button id="nextKill" title="下一个击杀 (X)">击杀 ›</button>
+      <span id="speeds" class="group"></span>
+      <span class="grow"></span>
+      <label><input type="checkbox" id="skip" checked> 跳过间歇</label>
+      <label><input type="checkbox" id="names" checked> 名字</label>
+      <label id="xrayLabel" hidden><input type="checkbox" id="xray" checked> 透视</label>
+      <button id="showHighlights" title="高光 (H)">高光</button>
+      <button id="showBoard" title="计分板 (Tab)">计分板</button>
+      <button id="clear" title="清除画线 (C)">清线</button>
+      <button id="fit" title="重置视角 (F)">复位</button>
+    </div>
+  </footer>
+</main>
+<div id="loading" hidden></div>
+<div id="exporting" hidden><div><p id="exportText">正在导出…</p><progress id="progress" max="1" value="0"></progress><p id="exportNote" hidden>录制时请不要操作电脑或最小化 CS2，也别放音乐：电脑播放的声音都会录进去。</p><button id="cancelExport">取消</button></div></div>
+<div id="toast"></div>
+<script src="app.js"></script>
+<script src="view3d.js"></script>
+<script src="highlights.js"></script>
+<script>start();</script>
+</body>
+</html>
