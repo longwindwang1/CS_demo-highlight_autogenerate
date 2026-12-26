@@ -9,6 +9,7 @@ import urllib.request
 import wave
 import zipfile
 from pathlib import Path
+from unittest import mock
 import sys
 
 import zstandard
@@ -151,6 +152,9 @@ class ReplayTests(unittest.TestCase):
         names = {"完美世界竞技平台 天梯 #1": "完美", "FACEIT.com register to play": "FACEIT",
                  "Valve Counter-Strike 2 us_west Server": "官匹", "MatchZy": ""}
         self.assertEqual({k: replay.platform(k) for k in names}, names)
+        self.assertEqual(replay.platform("Counter-Strike 2", ["5E-Player", "5E-Player"]), "5E")
+        self.assertEqual(replay.platform("Counter-Strike 2", ["", ""], "g161-20231231135244670959707"), "5E")
+        self.assertEqual(replay.platform("Counter-Strike 2", ["", ""], "g2-vs-navi"), "")
 
     def test_round_end_formats(self):
         nan = float("nan")
@@ -275,6 +279,26 @@ class RecorderTests(unittest.TestCase):
                 data = f.readframes(2000)
             loud = [i for i in range(1000) if data[i * 2]]
             self.assertEqual((len(data), loud), (2000, [*range(0, 50), *range(500, 700)]))
+
+
+class FiveETests(unittest.TestCase):
+    def test_choose_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, chosen = Path(temp), Path(temp, "5E 下载")
+            chosen.mkdir()
+            service = app.Service(root, root)
+            with mock.patch.object(core, "pick_folder", return_value=None):
+                self.assertEqual(service.choose_fivee({}), {"folder": ""})
+            self.assertEqual((service.watcher.folders, service.config), ([root], {}))
+            with mock.patch.object(core, "pick_folder", return_value=chosen):
+                service.choose_fivee({})
+            self.assertEqual(service.watcher.folders, [root, chosen])
+            self.assertEqual(app.Service(root, root).watcher.folders, [root, chosen])      # 重启后还在
+            service.settings({"nickname": "x"})
+            self.assertEqual(service.state({})["fivee"], str(chosen))
+            with mock.patch.object(core, "pick_folder", return_value=root):               # 就是下载目录，不重复扫
+                service.choose_fivee({})
+            self.assertEqual(service.watcher.folders, [root])
 
 
 class ServerTests(unittest.TestCase):

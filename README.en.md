@@ -31,7 +31,7 @@ A CS2 demo player and highlight clipper for Windows. Downloaded demos are import
 | FACEIT | ✅ Browser download folder | Click Watch Demo on the match page | Real demos |
 | CS2 matchmaking | ✅ `game\csgo\replays` | Download the match from Watch in CS2 | Real demos |
 | Perfect World Arena (完美世界竞技平台) | ✅ `%APPDATA%\Wmpvp\demo` | Click 下载 Demo in the client's match details | Simulated files only, not yet a real demo |
-| 5E | ⚠️ Client folder not supported yet | Put the demo or zip in your Downloads folder | Parsing of one public demo from 2023 |
+| 5E | ✅ A folder you choose | Click 设置 5E 文件夹 once to choose the folder, then click 下载DEMO on the match scoreboard in 5E | One public demo from 2023, not yet with the 5E client |
 
 The app never signs in to your platform accounts, and it does not download demos from Perfect World or 5E servers for you. Demos expire on every platform, so download the ones you want to keep early.
 
@@ -60,6 +60,8 @@ You can also choose **Code → Download ZIP** on GitHub, extract it and double-c
 
 1. Open the app, then download a demo as described in the table above. The buttons at the top right open FACEIT (打开 FACEIT) and, if its client is installed, Perfect World Arena (打开完美平台).
 2. The demo appears under 已下载 (Downloaded). Click it to watch.
+
+**5E needs a one-time setup.** You decide where 5E saves its demos, so click 设置 5E 文件夹 (Set 5E folder) at the top right and choose the folder you use in 5E. Only that folder is watched, not its subfolders. If 5E saves to your system Downloads folder, you can skip this.
 
 The FACEIT match list on the right side of the home page is optional. Create a free server-side API key at [developers.faceit.com](https://developers.faceit.com), then enter it with your nickname under 设置 (Settings) to see your recent matches.
 

@@ -42,7 +42,9 @@ async function poll() {
     $("cs2").hidden = !s.cs2;
     myId = s.me;
     $("openPwa").hidden = !s.pwa;
-    $("folder").textContent = `自动导入：${s.folder}${s.pwa ? "、完美平台" : ""}${s.cs2 ? "、CS2 官匹" : ""}`;
+    $("folder").textContent = `自动导入：${s.folder}${s.pwa ? "、完美平台" : ""}${s.cs2 ? "、CS2 官匹" : ""}${s.fivee ? "、5E" : ""}`;
+    $("pickFivee").textContent = s.fivee ? "5E 文件夹" : "设置 5E 文件夹";
+    $("pickFivee").title = s.fivee ? `正在监视 ${s.fivee}，点击更换` : "选择 5E 保存 demo 的文件夹，之后自动导入";
     if (notice === null) {
       $("nickname").value = s.nickname;
       if (s.hasKey && s.nickname) loadMatches(); else $("settings").hidden = false;
@@ -71,7 +73,7 @@ function clickable(node, fn) {
 function drawDemos() {
   const box = $("demos");
   box.replaceChildren();
-  if (!demos.length) box.append(el("p", "empty", "还没有 demo。在 FACEIT 比赛页点 Watch Demo，或在完美平台的比赛详情里点“下载 Demo”，或在 CS2 的“观看”里下载官匹，下载完成后会自动出现在这里。"));
+  if (!demos.length) box.append(el("p", "empty", "还没有 demo。在 FACEIT 比赛页点 Watch Demo，或在完美平台的比赛详情里点“下载 Demo”，或在 CS2 的“观看”里下载官匹；5E 先点右上角“设置 5E 文件夹”。下载完成后会自动出现在这里。"));
   for (const d of demos) {
     const row = el("div", "row");
     row.append(el("b", "", d.pending ? "解析中…" : d.error ? "无法解析" : mapName(d.map)),
@@ -164,6 +166,11 @@ async function loadMatches() {
 }
 $("reload").onclick = loadMatches;
 $("setup").onclick = () => { $("settings").hidden = !$("settings").hidden; };
+$("pickFivee").onclick = safely(async e => {
+  e.currentTarget.blur();
+  const { folder } = await json("fivee", {});
+  if (folder) toast(`已设置。以后 5E 的 demo 下载到 ${folder} 就会自动导入，里面已有的也会导入。`, 10000);
+});
 $("openPwa").onclick = safely(async () => {
   await json("pwa", {});
   waitingNew = new Set(demos.map(d => d.id));

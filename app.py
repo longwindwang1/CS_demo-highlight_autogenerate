@@ -49,13 +49,15 @@ class Service:
         self.radars = radar.Radars(csgo, data / "radar") if csgo else None
         self.geometries = geometry.Geometry(csgo, data / "geometry") if csgo else None
         replays = csgo / "replays" if csgo else None      # CS2 里下载的官匹 demo
-        self.watcher = core.Watcher([f for f in (downloads, pwa, replays) if f], self.library,
-                                    data / "imported.json", replays)
+        self.folders = [f for f in (downloads, pwa, replays) if f]
+        self.watcher = core.Watcher(self.folders, self.library, data / "imported.json", replays)
         self.config_file = data / "config.json"
         try:
             self.config = json.loads(self.config_file.read_text("utf-8"))
         except (OSError, ValueError):
             self.config = {}
+        self._watch_fivee()
+        self.picking = threading.Lock()
         self.status, self.notice = "", 0      # notice 每次变化时，界面弹一次提示
         self.summaries, self.parsing = {}, {}
         self.lock = threading.Lock()
@@ -70,6 +72,11 @@ class Service:
             self.pool.submit(self._prepare, path)
         threading.Thread(target=self._watch, daemon=True).start()
         self.pool.submit(videos.prune, self.videos, self.data / "thumbs")
+
+    def _watch_fivee(self):
+        """5E 的 demo 存在哪由用户在 5E 里自己定，所以要告诉我们一次。"""
+        extra = self.config.get("fivee")
+        self.watcher.folders = self.folders + ([Path(extra)] if extra and Path(extra) not in self.folders else [])
 
     def say(self, text):
         self.status, self.notice = text, self.notice + 1
@@ -131,7 +138,7 @@ class Service:
                           **self.summaries.get(path.stem, {"pending": True})})
         demos.sort(key=lambda d: d["time"], reverse=True)
         return {"demos": demos, "videos": videos.listing(self.videos, self.lengths), "status": self.status, "notice": self.notice, "folder": str(self.downloads),
-                "cs2": bool(self.csgo), "pwa": bool(self.pwa_client), "me": core.current_steamid(self.steam) if self.steam else "",
+                "fivee": self.config.get("fivee", ""), "cs2": bool(self.csgo), "pwa": bool(self.pwa_client), "me": core.current_steamid(self.steam) if self.steam else "",
                 "nickname": self.config.get("nickname", ""), "hasKey": bool(self.config.get("key"))}
 
     def meta(self, query):
@@ -178,8 +185,28 @@ class Service:
             if not re.fullmatch(r"[\x21-\x7e]+", key):
                 raise UserError("API key 格式不对")
             self.config["key"] = key
-        self.config_file.write_text(json.dumps(self.config, ensure_ascii=False), "utf-8")
+        self._save_config()
         return {}
+
+    def _save_config(self):
+        self.config_file.write_text(json.dumps(self.config, ensure_ascii=False), "utf-8")
+
+    def choose_fivee(self, _):
+        """弹窗选 5E 的下载文件夹；取消则保持不变。"""
+        if not self.picking.acquire(blocking=False):
+            raise UserError("选择文件夹的窗口已经打开了")
+        try:
+            current = self.config.get("fivee")
+            folder = core.pick_folder("选择 5E 保存 demo 的文件夹", current if current and Path(current).is_dir() else self.downloads)
+        except (core.DemoError, OSError) as e:
+            raise UserError(str(e)) from None
+        finally:
+            self.picking.release()
+        if folder:
+            self.config["fivee"] = str(folder)
+            self._save_config()
+            self._watch_fivee()
+        return {"folder": str(folder) if folder else ""}
 
     def open_pwa(self, _):
         if not self.pwa_client:
@@ -319,7 +346,7 @@ def make_server(service):
              "radar": service.radar, "geometry": service.geometry,
              "matches": service.matches, "record": service.record_status,
              "video": service.watch_video, "thumbnail": service.thumbnail}
-    writes = {"settings": service.settings, "open": service.open, "pwa": service.open_pwa, "play": service.play,
+    writes = {"settings": service.settings, "open": service.open, "pwa": service.open_pwa, "fivee": service.choose_fivee, "play": service.play,
               "reveal": service.reveal, "record": service.record, "cancel": service.record_cancel,
               "delete": service.delete}
 

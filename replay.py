@@ -7,6 +7,7 @@
 """
 import bisect
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -42,8 +43,10 @@ def code(value, table):
         return 0
 
 
-def platform(server):
-    """从服务器名认出比赛平台，认不出就留空。"""
+def platform(server, clans=(), name=""):
+    """从服务器名认出比赛平台，认不出就留空。5E 的服务器名没有特征，看队名和文件名（g161-2023…）。"""
+    if "5E-Player" in clans or re.match(r"g\d+-\d{17}", name):
+        return "5E"
     names = {"完美世界": "完美", "faceit": "FACEIT", "valve": "官匹"}
     return next((label for word, label in names.items() if word in server.lower()), "")
 
@@ -167,11 +170,11 @@ def build(path):
     ) for e in rows(name)]
     not_guns = ("knife", "bayonet", "grenade", "flashbang", "molotov", "decoy", "c4", "taser")
     meta = {
-        "map": header.get("map_name", ""), "source": platform(header.get("server_name", "")), "step": STEP, "slow": SLOW, "tickrate": TICKRATE,
+        "map": header.get("map_name", ""), "source": platform(header.get("server_name", ""), clans, Path(path).stem), "step": STEP, "slow": SLOW, "tickrate": TICKRATE,
         "frames": count, "seconds": len(status),
         "players": [{"id": str(i), "name": str(names[i])} for i in ids],
         "weapons": [str(w) for w in weapons], "inventories": [list(k) for k in inventories],
-        "teams": [c or "" for c in clans], "rounds": rounds,
+        "teams": [c or "" for c in clans] if clans[0] != clans[1] else ["", ""], "rounds": rounds,
         "kills": [{
             "t": int(k["tick"]), "a": who(k["attacker_steamid"]), "v": who(k["user_steamid"]),
             "s": who(k["assister_steamid"]), "w": str(k["weapon"]), "hs": bool(k["headshot"]),

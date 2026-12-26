@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import winreg
 import zipfile
 import zlib
@@ -108,6 +109,18 @@ def pwa_client():
         except OSError:
             continue
     return None
+
+
+def pick_folder(title, start):
+    """弹出系统的选文件夹窗口，取消时返回 None。窗口库必须在主线程用，所以放进单独的进程。"""
+    code = ("import sys, tkinter as tk, tkinter.filedialog as d; r = tk.Tk(); r.withdraw(); r.attributes('-topmost', 1); "
+            "p = d.askdirectory(parent=r, title=sys.argv[1], initialdir=sys.argv[2], mustexist=True); "
+            "sys.stdout.buffer.write((p or '').encode('utf-8'))")
+    run = subprocess.run([sys.executable, "-c", code, title, str(start)], capture_output=True, creationflags=NO_WINDOW)
+    if run.returncode:
+        raise DemoError("打不开选择文件夹的窗口。")
+    chosen = run.stdout.decode("utf-8")
+    return Path(chosen) if chosen else None
 
 
 def videos_dir():
