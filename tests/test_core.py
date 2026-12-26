@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import wave
 import zipfile
@@ -18,6 +19,7 @@ import core
 import faceit
 import recorder
 import replay
+import videos
 
 DEMO = core.DEMO_MAGIC + bytes(4) + bytes(range(256)) * 20000
 
@@ -197,6 +199,48 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in service.videos.iterdir()), ["a_b (2).mp4", "a_b.mp4"])
             with self.assertRaises(app.UserError):
                 service.reveal({"name": "../../x.mp4"})
+
+
+class ExportedVideoTests(unittest.TestCase):
+    def test_byte_range(self):
+        cases = {None: None, "bytes=0-": (0, 99), "bytes=10-19": (10, 19), "bytes=90-500": (90, 99), "bytes=-5": (95, 99),
+                 "bytes=-": None, "items=1-2": None, "bytes=0-1,5-6": None}
+        for header, expected in cases.items():
+            self.assertEqual(videos.byte_range(header, 100), expected, header)
+        for header in ("bytes=100-", "bytes=9-3"):
+            with self.subTest(header), self.assertRaises(ValueError):
+                videos.byte_range(header, 100)
+
+    def test_list_and_serve(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            service = app.Service(root, root)
+            service.videos = root / "videos"
+            self.assertEqual(service.state({})["videos"], [])
+            service.videos.mkdir()
+            head = b"\0\0\0\x6cmvhd" + bytes(12) + (600).to_bytes(4, "big") + (7500).to_bytes(4, "big")
+            (service.videos / "三杀 · 1.mp4").write_bytes(head + bytes(5000))
+            (service.videos / "x.part.mp4").write_bytes(b"x")
+            (root / "secret.mp4").write_bytes(b"x")
+            [video] = service.state({})["videos"]
+            self.assertEqual((video["name"], video["seconds"]), ("三杀 · 1.mp4", 12.5))
+            for name in ("../secret.mp4", str(root / "secret.mp4"), "missing.mp4", "", None):
+                with self.subTest(name), self.assertRaises(app.UserError):
+                    service.watch_video({"name": name})
+            server, url = app.make_server(service)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            address = url + "api/video?name=" + urllib.parse.quote(video["name"])
+            with urllib.request.urlopen(address) as r:
+                self.assertEqual((r.status, r.read()), (200, head + bytes(5000)))
+            with urllib.request.urlopen(urllib.request.Request(address, headers={"Range": "bytes=4-7"})) as r:
+                self.assertEqual((r.status, r.read(), r.headers["Content-Range"]),
+                                 (206, b"mvhd", f"bytes 4-7/{len(head) + 5000}"))
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(urllib.request.Request(address, headers={"Range": "bytes=999999-"}))
+            self.assertEqual(caught.exception.code, 416)
+            caught.exception.close()
 
 
 class AccountTests(unittest.TestCase):

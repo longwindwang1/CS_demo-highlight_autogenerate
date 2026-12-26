@@ -1,8 +1,18 @@
 "use strict";
-// 高光：识别、连续播放、导出视频。
+// 高光：自动识别、自选击杀、连续播放、导出视频。
 const AUTOMATIC = new Set(["ak47", "m4a1", "m4a1_silencer", "galilar", "famas", "aug", "sg556", "mp9", "mac10",
   "mp7", "mp5sd", "ump45", "p90", "bizon", "negev", "m249", "cz75a"]);
 const MULTI = { 3: "三杀", 4: "四杀", 5: "ACE" };
+
+// 每个时刻前后各留一点，挨得近的合成一段
+function segmentsAround(v, round, moments) {
+  const rate = v.tickrate, segments = [];
+  for (const t of moments) {
+    const from = Math.max(round.live, t - 3 * rate), to = Math.min(v.end, t + 1.6 * rate), last = segments.at(-1);
+    if (last && from - last[1] < 2.5 * rate) last[1] = Math.max(last[1], to); else segments.push([from, to]);
+  }
+  return { segments, seconds: segments.reduce((s, [a, b]) => s + (b - a) / rate, 0) };
+}
 
 // ---------- 识别 ----------
 function findHighlights(v) {
@@ -66,16 +76,30 @@ function findHighlights(v) {
       // 没有击杀的残局（比如拆包获胜）取回合结尾
       const moments = shown.length ? shown.map(k => k.t) : [];
       if (clutch[p]) moments.push(end);
-      const segments = [];
-      for (const t of moments) {
-        const from = Math.max(round.live, t - 3 * rate), to = Math.min(v.end, t + 1.6 * rate), last = segments.at(-1);
-        if (last && from - last[1] < 2.5 * rate) last[1] = Math.max(last[1], to); else segments.push([from, to]);
-      }
-      found.push({ p, round: index, n: round.n, side: sides[p], tags, score, kills: shown, segments,
-        seconds: segments.reduce((s, [a, b]) => s + (b - a) / rate, 0) });
+      found.push({ p, round: index, n: round.n, side: sides[p], tags, score, kills: shown, ...segmentsAround(v, round, moments) });
     });
   });
   return found.sort((a, b) => b.score - a.score);
+}
+
+// ---------- 自选 ----------
+// 整场可选的击杀，按回合分组。回合结束后的补枪也算在这一回合里；自杀和摔死没有视角可看，不列。
+function killsByRound(v) {
+  return v.rounds.map((round, i) => {
+    const next = v.rounds[i + 1]?.live ?? Infinity;
+    return { round, kills: v.kills.filter(k => k.t >= round.live && k.t < next && k.a >= 0 && k.v >= 0 && k.a !== k.v) };
+  }).filter(g => g.kills.length);
+}
+// 选中的击杀变成片段：同一回合、同一个人的放在一起
+function clipsFromKills(v, chosen) {
+  return killsByRound(v).flatMap(({ round, kills }) => {
+    const mine = kills.filter(k => chosen.has(k));
+    return [...new Set(mine.map(k => k.a))].map(p => {
+      const own = mine.filter(k => k.a === p);
+      return { p, n: round.n, side: player(p, round.live).side, tags: [own.length > 1 ? `${own.length} 杀` : killNotes(own[0])],
+        kills: own, ...segmentsAround(v, round, own.map(k => k.t)) };
+    });
+  });
 }
 
 const Highlights = (() => {
@@ -83,7 +107,10 @@ const Highlights = (() => {
   const title = h => h.tags.join(" · ");
   // 自己在这场里就只看自己的；看别人的 demo 时才需要选玩家
   const shown = () => V.highlights.filter(h => $("hlPlayer").value === "" || h.p === +$("hlPlayer").value);
-  const picked = () => shown().filter(h => V.picked.has(h));
+  // 自选时换玩家不会丢掉已经勾选的击杀，所以几个人的可以混在一起
+  const picked = () => V.tab === "pick" ? clipsFromKills(V, V.chosen) : shown().filter(h => V.picked.has(h));
+  const visibleKills = () => killsByRound(V).map(g => ({ ...g, kills: g.kills.filter(k => $("hlPlayer").value === "" || k.a === +$("hlPlayer").value) }))
+    .filter(g => g.kills.length);
 
   // ---------- 列表 ----------
   function open() {                                  // 打开 demo 时调用
@@ -92,21 +119,64 @@ const Highlights = (() => {
     if (own < 0 && name) own = V.players.findIndex(p => p.name.toLowerCase() === name);
     V.highlights = findHighlights(V).filter(h => own < 0 || h.p === own);
     V.picked = new Set(V.highlights.filter(h => h.score >= 40));
+    V.chosen = new Set();                            // 自选的击杀
+    $("hlWatch").hidden = true;
+    V.own = own;
     V.reel = null;
     $("showHighlights").textContent = `高光 ${V.highlights.length}`;
-    const select = $("hlPlayer");
-    const option = (value, text) => { const o = el("option", "", text); o.value = value; return o; };
-    select.replaceChildren(option("", "所有玩家"), ...V.players.map((p, i) => [i, V.highlights.filter(h => h.p === i).length])
-      .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([i, n]) => option(i, `${V.players[i].name}（${n}）`)));
-    select.hidden = own >= 0;
-    $("hlOwner").textContent = own >= 0 ? V.players[own].name : "";
     if (own >= 0 && !V.picked.size) V.picked = new Set(V.highlights.slice(0, 3));
     $("highlights").hidden = true;
     if ($("cs2").hidden) $("hlSource").value = "own";
     $("hlSource").disabled = $("cs2").hidden;
+    setTab("auto");
+  }
+  function setTab(tab) {
+    V.tab = tab;
+    for (const b of $("hlTabs").children) b.classList.toggle("on", b.dataset.tab === tab);
+    const pick = tab === "pick", all = pick ? killsByRound(V).flatMap(g => g.kills.map(k => k.a)) : V.highlights.map(h => h.p);
+    const option = (value, text) => { const o = el("option", "", text); o.value = value; return o; };
+    $("hlPlayer").replaceChildren(option("", "所有玩家"), ...V.players.map((_, i) => [i, all.filter(p => p === i).length])
+      .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([i, n]) => option(i, `${V.players[i].name}（${n}${pick ? " 杀" : ""}）`)));
+    if (pick && all.includes(V.own)) $("hlPlayer").value = V.own;
+    $("hlFilter").hidden = !pick && V.own >= 0;
+    $("hlOwner").textContent = !pick && V.own >= 0 ? V.players[V.own].name : "";
+    $("hlList").scrollTop = 0;
     list();
   }
-  function list() {
+  function list() { V.tab === "pick" ? listKills() : listHighlights(); totals(); }
+  function listKills() {
+    const box = (checked, title, change) => {
+      const check = el("input");
+      Object.assign(check, { type: "checkbox", checked, title, onclick: e => e.stopPropagation(), onchange: () => change(check.checked) });
+      return check;
+    };
+    const set = (kills, on) => { for (const k of kills) on ? V.chosen.add(k) : V.chosen.delete(k); };
+    const groups = visibleKills();
+    $("hlList").replaceChildren(...groups.flatMap(({ round, kills }) => {
+      const head = el("div", "hl round"), checks = [];
+      const whole = box(false, "选中这一回合", on => { set(kills, on); checks.forEach(c => { c.checked = on; }); mark(); totals(); });
+      const mark = () => { const n = kills.filter(k => V.chosen.has(k)).length; whole.checked = n === kills.length; whole.indeterminate = n > 0 && n < kills.length; };
+      head.append(whole, el("b", "", `第 ${round.n} 回合`), el("small", "", `${kills.length} 杀`));
+      head.onclick = () => whole.click();
+      const rows = kills.map(k => {
+        const row = el("div", "hl kill"), text = el("div"), s = Math.floor((k.t - round.live) / V.tickrate);
+        const check = box(V.chosen.has(k), "选入集锦", on => { set([k], on); mark(); totals(); });
+        checks.push(check);
+        const name = p => el("span", SIDE[player(p, k.t - V.step).side], V.players[p].name);
+        text.append(name(k.a), " → ", name(k.v), el("br"), el("small", "", killNotes(k)));
+        const at = el("time", "", `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
+        at.title = "回合开始后的时间";
+        row.append(check, at, text);
+        row.title = "点击预览";
+        clickable(row, () => play(clipsFromKills(V, new Set([k]))));
+        return row;
+      });
+      mark();
+      return [head, ...rows];
+    }));
+    if (!groups.length) $("hlList").append(el("p", "empty", "这场没有可选的击杀。"));
+  }
+  function listHighlights() {
     const items = shown();
     $("hlList").replaceChildren(...items.map(h => {
       const row = el("div", "hl"), check = el("input"), text = el("div"), save = el("button", "", "导出");
@@ -122,12 +192,12 @@ const Highlights = (() => {
       clickable(row, () => play([h]));
       return row;
     }));
-    if (!items.length) $("hlList").append(el("p", "empty", "没有识别到高光。"));
-    totals();
+    if (!items.length) $("hlList").append(el("p", "empty", "没有识别到高光。可以到“自选击杀”里自己挑。"));
   }
   function totals() {
     const items = picked(), seconds = Math.round(items.reduce((s, h) => s + h.seconds, 0));
-    $("hlTotal").textContent = items.length ? `已选 ${items.length} 个，约 ${seconds} 秒` : "没有选中";
+    const count = V.tab === "pick" ? `${V.chosen.size} 个击杀` : `${items.length} 个`;
+    $("hlTotal").textContent = items.length ? `已选 ${count}，约 ${seconds} 秒` : V.tab === "pick" ? "勾选要放进集锦的击杀" : "没有选中";
     $("hlPlay").disabled = $("hlExport").disabled = !items.length;
   }
 
@@ -223,7 +293,8 @@ const Highlights = (() => {
   }
 
   function fileName(items) {
-    const who = new Set(items.map(h => h.p)), label = items.length === 1 ? title(items[0]) : `高光合集 ${items.length} 个`;
+    const who = new Set(items.map(h => h.p)), label = items.length === 1 ? title(items[0])
+      : V.tab === "pick" ? `自选集锦 ${items.reduce((s, h) => s + h.kills.length, 0)} 杀` : `高光合集 ${items.length} 个`;
     return `${mapName(V.map)} ${who.size === 1 ? V.players[items[0].p].name + " " : ""}${label}${items.length === 1 ? ` 第${items[0].n}回合` : ""}`;
   }
 
@@ -250,7 +321,7 @@ const Highlights = (() => {
         if (s.done) {
           if (s.error) throw new Error(s.error);
           V.lastVideo = s.name;
-          $("hlFolder").hidden = false;
+          $("hlWatch").hidden = false;
           toast(`已保存：${s.path}`, 10000);
           return;
         }
@@ -323,7 +394,7 @@ const Highlights = (() => {
       const reply = await r.json();
       if (!r.ok) throw new Error(reply.error);
       V.lastVideo = reply.name;
-      $("hlFolder").hidden = false;
+      $("hlWatch").hidden = false;
       toast(`已保存：${reply.path}`, 10000);
     } finally {
       if (encoder.state !== "closed") encoder.close();
@@ -339,9 +410,18 @@ const Highlights = (() => {
   $("hlPlayer").onchange = list;
   $("hlPlay").onclick = () => play(picked());
   $("hlExport").onclick = () => exporter()(picked());
-  $("hlAll").onclick = () => { const items = shown(), all = items.every(h => V.picked.has(h)); items.forEach(h => all ? V.picked.delete(h) : V.picked.add(h)); list(); };
+  for (const b of $("hlTabs").children) b.onclick = () => { b.blur(); setTab(b.dataset.tab); };
+  $("hlAll").onclick = () => {
+    if (V.tab === "pick") {
+      const kills = visibleKills().flatMap(g => g.kills), all = kills.every(k => V.chosen.has(k));
+      kills.forEach(k => all ? V.chosen.delete(k) : V.chosen.add(k));
+      return list();
+    }
+    const items = shown(), all = items.every(h => V.picked.has(h)); items.forEach(h => all ? V.picked.delete(h) : V.picked.add(h));
+    list();
+  };
   $("hlClose").onclick = () => { $("highlights").hidden = true; };
-  $("hlFolder").onclick = safely(() => json("reveal", { name: V.lastVideo }));
+  $("hlWatch").onclick = e => { e.currentTarget.blur(); watchVideo(V.lastVideo); };
   $("cancelExport").onclick = () => { cancelled = true; if (recording) json("cancel", {}).catch(() => {}); };
   $("showHighlights").onclick = e => { e.currentTarget.blur(); toggle(); };
   const toggle = () => { $("highlights").hidden = !$("highlights").hidden; };

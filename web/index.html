@@ -11,8 +11,9 @@
   <header><h1>Demo Watch</h1><p id="folder"></p><button id="openPwa" hidden>打开完美平台</button><button id="openFaceit">打开 FACEIT</button></header>
   <div class="columns">
     <section>
-      <h2>已下载</h2>
+      <h2 id="homeTabs"><button data-list="demos">已下载</button> <button data-list="videos">导出的视频</button></h2>
       <div id="demos" class="list"></div>
+      <div id="videos" class="list" hidden></div>
     </section>
     <section>
       <h2>FACEIT 最近比赛 <button id="reload">刷新</button> <button id="setup">设置</button></h2>
@@ -44,13 +45,14 @@
     <div id="pov" hidden></div>
     <div id="banner" hidden></div>
     <section id="highlights" hidden>
-      <header><b>高光</b><span id="hlOwner"></span><select id="hlPlayer" title="只看某个玩家"></select><button id="hlClose" title="关闭 (H)">✕</button></header>
+      <header><span id="hlTabs" class="group"><button data-tab="auto">自动识别</button><button data-tab="pick">自选击杀</button></span><span id="hlOwner"></span><button id="hlClose" title="关闭 (H)">✕</button></header>
+      <div id="hlFilter"><select id="hlPlayer" title="只看某个玩家"></select></div>
       <div id="hlList"></div>
       <footer>
         <div><span id="hlTotal"></span><button id="hlAll">全选 / 全不选</button></div>
         <label><input type="checkbox" id="hlSlow" checked> 最后一杀慢动作</label>
         <label>导出画面 <select id="hlSource"><option value="cs2">CS2 原版画面（会启动游戏）</option><option value="own">本工具画面（几秒完成）</option></select></label>
-        <div><button id="hlPlay">▶ 连续播放</button><button id="hlExport">导出合集</button><button id="hlFolder" hidden>打开文件夹</button></div>
+        <div><button id="hlPlay">▶ 连续播放</button><button id="hlExport">导出合集</button><button id="hlWatch" hidden>观看成片</button></div>
       </footer>
     </section>
     <div id="board" hidden></div>
@@ -82,6 +84,10 @@
 </main>
 <div id="loading" hidden></div>
 <div id="exporting" hidden><div><p id="exportText">正在导出…</p><progress id="progress" max="1" value="0"></progress><p id="exportNote" hidden>录制时请不要操作电脑或最小化 CS2，也别放音乐：电脑播放的声音都会录进去。</p><button id="cancelExport">取消</button></div></div>
+<div id="watch" hidden>
+  <header><b id="watchName"></b><button id="watchFolder">打开所在文件夹</button><button id="watchClose" title="关闭 (Esc)">✕</button></header>
+  <video id="player" controls></video>
+</div>
 <div id="toast"></div>
 <script src="app.js"></script>
 <script src="view3d.js"></script>

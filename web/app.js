@@ -33,7 +33,7 @@ const day = seconds => new Date(seconds * 1000).toLocaleString("zh-CN", { month:
 
 // ---------- 首页 ----------
 let myId = "";                        // 当前登录的 Steam 账号
-let demos = [], matches = null, waiting = null, waitingNew = null, notice = null, lastList = "";
+let demos = [], videos = [], homeList = "demos", lastVideos = "", matches = null, waiting = null, waitingNew = null, notice = null, lastList = "";
 
 async function poll() {
   try {
@@ -50,6 +50,9 @@ async function poll() {
     notice = s.notice;
     const key = JSON.stringify(demos);
     if (key !== lastList) { lastList = key; drawDemos(); drawMatches(); }
+    videos = s.videos;
+    const videoKey = JSON.stringify(videos);
+    if (videoKey !== lastVideos) { lastVideos = videoKey; drawVideos(); }
     const arrived = waiting && findDemo(waiting);
     if (arrived && !arrived.pending) { waiting = null; if (!V) openDemo(arrived.id); }
     const fresh = waitingNew && demos.find(d => !waitingNew.has(d.id) && !d.pending && !d.error && d.source !== "官匹");
@@ -88,6 +91,51 @@ function drawDemos() {
     box.append(row);
   }
 }
+const minutes = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+function drawVideos() {
+  for (const b of $("homeTabs").children) {
+    b.classList.toggle("on", b.dataset.list === homeList);
+    $(b.dataset.list).hidden = b.dataset.list !== homeList;
+  }
+  $("homeTabs").lastElementChild.textContent = `导出的视频${videos.length ? ` ${videos.length}` : ""}`;
+  const box = $("videos");
+  box.replaceChildren(...videos.map(v => {
+    const row = el("div", "row video"), image = el("img"), text = el("div"), folder = el("button", "", "打开位置");
+    image.loading = "lazy";
+    image.alt = "";
+    image.src = `api/thumbnail?name=${encodeURIComponent(v.name)}&t=${v.time}`;
+    text.append(el("b", "", v.name.replace(/\.mp4$/, "")),
+      el("small", "", `${v.seconds ? minutes(v.seconds) + " · " : ""}${day(v.time)} · ${Math.max(1, Math.round(v.size / 1e6))} MB`));
+    folder.onclick = safely(async e => { e.stopPropagation(); await json("reveal", { name: v.name }); });
+    row.append(image, text, folder);
+    clickable(row, () => watchVideo(v.name));
+    return row;
+  }));
+  if (!videos.length) box.append(el("p", "empty", "还没有导出过视频。打开一场 demo，按 H 选好高光或击杀，再点“导出”。"));
+}
+for (const b of $("homeTabs").children) b.onclick = () => { b.blur(); homeList = b.dataset.list; drawVideos(); };
+
+// ---------- 看导出的视频 ----------
+function watchVideo(name) {
+  if (V) setPlaying(false);
+  $("watchName").textContent = name.replace(/\.mp4$/, "");
+  $("watchFolder").onclick = safely(() => json("reveal", { name }));
+  $("watch").hidden = false;
+  const player = $("player");
+  player.src = `api/video?name=${encodeURIComponent(name)}`;
+  player.focus();
+  player.play().catch(() => {});
+}
+function closeVideo() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  $("watch").hidden = true;
+  $("player").removeAttribute("src");
+  $("player").load();                 // 断开连接，否则文件会一直被占用
+}
+$("player").onerror = () => { if (!$("watch").hidden) { closeVideo(); toast("这个视频放不了，可能已经被移走或删除。"); } };
+$("watchClose").onclick = closeVideo;
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("watch").hidden) closeVideo(); });
+
 function drawMatches() {
   const box = $("matches");
   box.replaceChildren();
@@ -575,7 +623,7 @@ const keys = { " ": actions.toggle, ArrowLeft: by(-5), ArrowRight: by(5), q: act
   v: nextMode, h: () => Highlights.toggle(), z: actions.prevKill, x: actions.nextKill, Tab: toggleBoard, c: clearStrokes, f: fit, Escape: () => setFollow(-1),
   ",": () => { V.playing = false; seek(V.tick - V.step); }, ".": () => { V.playing = false; seek(V.tick + V.step); } };
 addEventListener("keydown", e => {
-  if (!V || V.export || /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox" || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!V || V.export || !$("watch").hidden || /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox" || e.ctrlKey || e.altKey || e.metaKey) return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (/^\d$/.test(key)) { const p = V.order[(+key + 9) % 10]; if (p !== undefined) setFollow(p); }
   else if (V.mode === "free" && "wasd".includes(key) || key === "Shift") View3D.held.add(key.toLowerCase());

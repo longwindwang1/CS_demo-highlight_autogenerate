@@ -27,6 +27,12 @@ h1 { font-size: 22px; margin: 0; } h2 { font-size: 15px; margin: 18px 0 10px; }
 .row small { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .win { color: var(--good); } .row .loss { color: var(--bad); }
 .empty { color: var(--dim); padding: 12px 0; max-width: 46ch; }
+.row.video { grid-template-columns: 112px 1fr auto; padding: 8px 12px 8px 8px; }
+.row.video img { width: 112px; height: 63px; object-fit: cover; background: #0e1012; border-radius: 4px; }
+.row.video div { display: grid; gap: 3px; min-width: 0; } .row.video b { overflow-wrap: anywhere; }
+#watch { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: #0e1012; }
+#watch header { display: flex; gap: 10px; align-items: center; padding: 9px 12px; } #watch header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#player { flex: 1; min-height: 0; width: 100%; background: #000; outline: none; }
 #settings { display: grid; gap: 10px; padding: 14px; margin-bottom: 10px; background: var(--panel); border-radius: 6px; }
 #settings p { margin: 0; color: var(--dim); }
 #settings label { display: grid; grid-template-columns: 100px 1fr; align-items: center; }
@@ -79,13 +85,16 @@ aside { padding: 8px; overflow: auto; }
 #tick { color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; padding-right: 14px; }
 
 #highlights { position: absolute; top: 10px; right: 10px; bottom: 10px; width: 350px; display: flex; flex-direction: column; background: #14171af5; border: 1px solid var(--line); border-radius: 8px; }
-#highlights header, #highlights footer { padding: 10px 12px; } #highlights header { display: flex; gap: 10px; align-items: center; } #hlClose { margin-left: auto; } #highlights label select { flex: none; }
+#highlights header, #highlights footer { padding: 10px 12px; } #highlights header { display: flex; gap: 10px; align-items: center; } #hlClose { margin-left: auto; } #hlTabs { margin: 0; } #hlOwner { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hlFilter { display: flex; padding: 0 12px 10px; } #highlights label select { flex: none; }
 #highlights select { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
 #highlights footer { display: grid; gap: 8px; border-top: 1px solid var(--line); } #highlights footer div { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 #highlights button:disabled { opacity: .4; cursor: default; }
 #hlList { flex: 1; overflow: auto; padding: 0 12px; }
 .hl { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; margin-bottom: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .hl:hover { border-color: var(--dim); } .hl small { color: var(--dim); } .hl button { padding: 2px 8px; }
+.hl.round { position: sticky; top: 0; z-index: 1; margin: 8px 0 4px; padding: 4px 10px; background: var(--bg); border-color: transparent; }
+.hl.kill { grid-template-columns: auto 34px 1fr; padding: 5px 10px; margin-bottom: 3px; } .hl.kill time { color: var(--dim); font-variant-numeric: tabular-nums; } .hl.kill div { min-width: 0; overflow-wrap: anywhere; }
 #banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: baseline; padding: 7px 18px; background: #14171ae0; border-radius: 6px; pointer-events: none; white-space: nowrap; }
 #banner b { font-size: 18px; } #banner small { color: var(--dim); }
 #exporting { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: #14171ae6; } #exporting div { display: grid; gap: 12px; width: 320px; text-align: center; } #exporting p { margin: 0; } #exporting progress { width: 100%; } #exporting button { justify-self: center; }

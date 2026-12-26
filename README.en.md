@@ -20,6 +20,8 @@ A CS2 demo player and highlight clipper for Windows. Downloaded demos are import
 - **Full match information**: health, armor, weapons, ammo, economy, grenade paths, smoke and fire areas, bomb timer, kill feed and scoreboard.
 - **Review tools**: 0.25×–8× speed, frame stepping, jumping by round or kill, skipping downtime, and drawing on the map.
 - **Highlight clips**: detected and ranked automatically. Export one or combine several, with optional slow motion on the last kill.
+- **Custom compilations**: pick any kills from the match, by any player, and combine them into one video.
+- **Watch your exports**: exported videos are listed on the home page and play inside the app with one click.
 - **Open in CS2**: one click starts the game and plays the demo there.
 
 ## Supported platforms
@@ -94,6 +96,22 @@ The FACEIT match list on the right side of the home page is optional. Create a f
 - Don't use the PC, minimize CS2 or play music. All system sound is recorded.
 - The app temporarily changes a few CS2 display and sound settings and restores them when it finishes or you cancel. After a power cut or game crash, they may not be restored.
 
+### Picking your own kills
+
+![Picking kills](docs/images/pick-kills.png)
+
+1. Press `H` and switch to 自选击杀 (Pick kills). Kills are listed by round. Only yours are shown at first; use the dropdown to choose another player or 所有玩家 (All players).
+2. Click a kill to preview it. Tick the ones you want, or click a round heading to select the whole round. Your selection is kept when you switch players, so one video can include kills by several people.
+3. Click 连续播放 (Play all) to check the result, then 导出合集 (Export compilation). Clips play in match order. Kills by the same player in the same round form a group, and slow motion applies to the last kill of each group.
+
+Your selection lasts while the demo is open and is cleared when you return to the home page.
+
+### Watching exported videos
+
+Switch to 导出的视频 (Exported videos) at the top left of the home page and click a video to play it. You can seek, go full screen, and press `Esc` to close it. 打开位置 (Open location) shows the file in File Explorer. Right after an export, you can also click 观看成片 (Watch video) in the highlight panel.
+
+The list shows the MP4 files in `Demo Watch` in your Videos folder. If you delete or rename a file there, the list updates.
+
 ### Detection rules
 
 | Tag | Condition |
@@ -156,6 +174,7 @@ flowchart LR
 | `core.py` | Finds Steam and CS2, imports demos, launches the game |
 | `replay.py` | Parses demos into player data |
 | `recorder.py` | Controls CS2 playback and records it |
+| `videos.py` | Exported video list and thumbnails |
 | `faceit.py` | Recent FACEIT matches |
 | `radar.py` `geometry.py` `vpk.py` `kv3.py` | Read radar images and collision geometry from your copy of CS2 |
 | `web/` | Player interface, 3D rendering, highlight detection |

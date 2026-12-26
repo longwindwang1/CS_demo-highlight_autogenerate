@@ -21,6 +21,7 @@ import geometry
 import radar
 import recorder
 import replay
+import videos
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"),
@@ -28,6 +29,7 @@ STATIC = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript
           "view3d.js": ("view3d.js", "text/javascript"), "style.css": ("style.css", "text/css")}
 SCAN_SECONDS = 2
 MAX_VIDEO = 4 * 1000 ** 3
+MAX_CLIPS = 200
 
 
 class UserError(Exception):
@@ -60,12 +62,14 @@ class Service:
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.stop = threading.Event()
         self.recording = None
+        self.lengths = {}
         self.pwa_client = core.pwa_client() if pwa else None
 
     def start(self):
         for path in self.library.glob("*.dem"):
             self.pool.submit(self._prepare, path)
         threading.Thread(target=self._watch, daemon=True).start()
+        self.pool.submit(videos.prune, self.videos, self.data / "thumbs")
 
     def say(self, text):
         self.status, self.notice = text, self.notice + 1
@@ -126,7 +130,7 @@ class Service:
             demos.append({"id": path.stem, "size": info.st_size, "time": info.st_mtime,
                           **self.summaries.get(path.stem, {"pending": True})})
         demos.sort(key=lambda d: d["time"], reverse=True)
-        return {"demos": demos, "status": self.status, "notice": self.notice, "folder": str(self.downloads),
+        return {"demos": demos, "videos": videos.listing(self.videos, self.lengths), "status": self.status, "notice": self.notice, "folder": str(self.downloads),
                 "cs2": bool(self.csgo), "pwa": bool(self.pwa_client), "me": core.current_steamid(self.steam) if self.steam else "",
                 "nickname": self.config.get("nickname", ""), "hasKey": bool(self.config.get("key"))}
 
@@ -225,8 +229,10 @@ class Service:
         path = self.demo(body.get("demo"))
         meta = json.loads(self.replay_files(path)[0].read_text("utf-8"))
         limit, clips = meta["frames"] * meta["step"], []
+        if len(body.get("clips") or []) > MAX_CLIPS:
+            raise UserError(f"一次最多录 {MAX_CLIPS} 段，请少选一些")
         try:
-            for c in body["clips"][:200]:
+            for c in body["clips"]:
                 first, last, slow = int(c["from"]), int(c["to"]), c.get("slow")
                 if not 0 <= first < last <= limit or last - first > 180 * recorder.RATE or int(c["p"]) < 0:
                     raise ValueError
@@ -273,10 +279,23 @@ class Service:
             raise UserError(f"保存视频失败：{e}") from None
         return {"name": target.name, "path": str(target)}
 
-    def reveal(self, body):
-        path = self.videos / Path(str(body.get("name") or "")).name
+    def video(self, name):
+        path = self.videos / Path(str(name or "")).name
         if path.suffix != ".mp4" or not path.is_file():
-            raise UserError("找不到这个视频")
+            raise UserError("找不到这个视频，可能已经被移走或删除")
+        return path
+
+    def watch_video(self, query):
+        return self.video(query.get("name"))
+
+    def thumbnail(self, query):
+        try:
+            return videos.thumbnail(self.video(query.get("name")), self.data / "thumbs"), "image/jpeg"
+        except (OSError, ValueError) as e:
+            raise UserError(f"读取缩略图失败：{e}") from None
+
+    def reveal(self, body):
+        path = self.video(body.get("name"))
         subprocess.Popen(f'explorer /select,"{path}"')
         return {}
 
@@ -298,7 +317,8 @@ def make_server(service):
     token = secrets.token_urlsafe(18)
     reads = {"state": service.state, "meta": service.meta, "frames": service.frames,
              "radar": service.radar, "geometry": service.geometry,
-             "matches": service.matches, "record": service.record_status}
+             "matches": service.matches, "record": service.record_status,
+             "video": service.watch_video, "thumbnail": service.thumbnail}
     writes = {"settings": service.settings, "open": service.open, "pwa": service.open_pwa, "play": service.play,
               "reveal": service.reveal, "record": service.record, "cancel": service.record_cancel,
               "delete": service.delete}
@@ -320,6 +340,34 @@ def make_server(service):
             self.end_headers()
             self.wfile.write(body)
 
+        def send_video(self, path):
+            """支持按范围读取，播放器才能拖动进度。"""
+            with open(path, "rb") as f:
+                size = os.fstat(f.fileno()).st_size
+                try:
+                    part = videos.byte_range(self.headers.get("Range"), size)
+                except ValueError:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    return self.end_headers()
+                start, end = part or (0, size - 1)
+                self.close_connection = True       # 播放器常常中途断开重连
+                self.send_response(206 if part else 200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(end - start + 1))
+                if part:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                f.seek(start)
+                left = end - start + 1
+                while left and (chunk := f.read(min(left, 1 << 18))):
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+
         def handle_request(self, routes, argument):
             url = urlsplit(self.path)
             prefix = f"/{token}/"
@@ -335,6 +383,8 @@ def make_server(service):
                 return self.reply(404, {"error": "not found"})
             try:
                 result = handler(argument(url))
+                if isinstance(result, Path):
+                    return self.send_video(result)
                 self.reply(200, *(result if isinstance(result, tuple) else (result,)))
             except UserError as e:
                 self.reply(400, {"error": str(e)})
